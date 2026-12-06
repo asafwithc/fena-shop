@@ -3,6 +3,9 @@ import pg from 'pg';
 import * as schema from './schema';
 
 export type Database = NodePgDatabase<typeof schema>;
+/** A transaction handle: same query API as Database, but everything commits or rolls back together. */
+export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+export type DbOrTx = Database | Transaction;
 
 export interface DbHandle {
   db: Database;

@@ -1,0 +1,1 @@
+ALTER TABLE "order_items" ADD COLUMN "line_number" integer NOT NULL;

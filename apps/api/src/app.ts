@@ -1,6 +1,8 @@
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import type { Database } from '@fena/db';
+import { registerErrorHandler } from './http';
 import { healthRoutes } from './routes/health';
+import { orderRoutes } from './routes/orders';
 import { productRoutes } from './routes/products';
 
 export interface AppDeps {
@@ -12,10 +14,12 @@ export interface AppDeps {
  * against a real database without opening a port.
  */
 export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
-  const app = Fastify(opts);
+  const app = Fastify({ bodyLimit: 100 * 1024, ...opts });
 
+  registerErrorHandler(app);
   app.register(healthRoutes, deps);
   app.register(productRoutes, { ...deps, prefix: '/api' });
+  app.register(orderRoutes, { ...deps, prefix: '/api' });
 
   return app;
 }

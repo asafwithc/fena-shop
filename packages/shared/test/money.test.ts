@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyBps, formatBps, formatMoney, percentToBps } from './money';
+import { applyBps, formatBps, formatMoney, percentToBps } from '../src/money';
 
 describe('applyBps', () => {
   it('calculates exact percentages', () => {

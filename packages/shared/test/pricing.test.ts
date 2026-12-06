@@ -7,7 +7,7 @@ import {
   type PricingResult,
   type Quote,
   priceOrder,
-} from './pricing';
+} from '../src/pricing';
 
 // ---------------------------------------------------------------------------
 // Fixtures, mirroring /seed so each test reads like a real scenario

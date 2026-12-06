@@ -169,6 +169,8 @@ export const orderItems = pgTable(
     productId: text()
       .notNull()
       .references(() => products.id),
+    /** Position in the basket, so receipts list lines in the order the customer added them. */
+    lineNumber: integer().notNull(),
     productName: text().notNull(),
     productCategory: categoryEnum(),
     unitPriceMinor: integer().notNull(),
