@@ -16,7 +16,8 @@
     "db:seed": "npm run seed -w @fena/db",
     "db:reset": "npm run reset -w @fena/db",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e -w @fena/web"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

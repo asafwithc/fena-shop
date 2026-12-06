@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import type { BackgroundTaskDto, EmailDto, OrderDto, PaymentOutcome } from '@fena/shared';
 import { PriceBreakdown } from '../components/PriceBreakdown';
@@ -267,9 +267,12 @@ function Emails({ order }: { order: OrderDto }) {
   const emailTask = order.backgroundTasks.find((t) => t.type === 'send_order_confirmation');
   const waiting = emailTask?.status === 'pending' || emailTask?.status === 'running';
   const emails = useQuery({
-    queryKey: ['order', order.id, 'emails'],
+    // The task status is part of the key, so the list is fetched again the moment the
+    // task changes (e.g. to "completed"), even if the last poll ran just before the email was stored.
+    queryKey: ['order', order.id, 'emails', emailTask?.status],
     queryFn: () => api.orderEmails(order.id),
     refetchInterval: waiting ? POLL_MS : false,
+    placeholderData: keepPreviousData,
   });
   const [open, setOpen] = useState<string | null>(null);
 
