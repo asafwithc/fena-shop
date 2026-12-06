@@ -15,11 +15,13 @@
     "db:migrate": "npm run migrate -w @fena/db",
     "db:seed": "npm run seed -w @fena/db",
     "db:reset": "npm run reset -w @fena/db",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "concurrently": "^10.1.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

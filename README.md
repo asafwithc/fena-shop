@@ -61,6 +61,24 @@ Orders module for a small UK/Ireland e-commerce shop: checkout with coupons and 
 | `npm run db:reset` | Wipes all data, migrates and reseeds (refuses in production) |
 | `npm run db:generate` | Generates a new migration after editing `packages/db/src/schema.ts` |
 | `npm run typecheck` | Type-checks every workspace |
+| `npm test` | Runs the automated tests |
+
+## Pricing decisions
+
+The pricing engine lives in [`packages/shared/src/pricing.ts`](packages/shared/src/pricing.ts). It is pure, so the API and the checkout preview use exactly the same code.
+
+| Topic | Decision | Why |
+|---|---|---|
+| Money | Integer minor units; percentages as integer basis points. No floats. | Floats can't represent 0.1 exactly, so money totals drift. |
+| Currency | The customer's `orderCurrency`. Products without a price in it can't be ordered. | The customer record fixes the currency; we never convert prices. |
+| VAT | Standard rate of the delivery country: GB 20%, IE 23%. Charged on the price after discount. | VAT is due on what the customer actually pays. |
+| Currency vs. country | Independent: a GB customer paying in EUR pays EUR prices with UK VAT. | The data allows it, and the brief ties VAT to the delivery country only. |
+| Coupons | One per order. Must belong to the customer, not be expired, not already used. A category coupon discounts only that category; no category means every line. | Matches the coupon structure. A coupon that discounts nothing is rejected so the customer isn't misled. |
+| Unknown coupons | Someone else's code gets the same error as a non-existent code. | Doesn't reveal which codes exist. |
+| Rounding | Discount and VAT are rounded half up per line; order totals are the sum of the lines. | Every line on the receipt adds up exactly to the total. HMRC allows line-level rounding if it's applied consistently (VAT Notice 700); Irish rules should be confirmed with finance. |
+| Limits | Max 99 of one product, 50 different products, and a total within the database column (about £21m). | Stops abuse and overflow; easy to raise. |
+| Stock | Checked in the quote for a clear message, then enforced atomically when the order reserves stock. | Another customer may buy the last item between preview and order. |
+| 100% coupons | Allowed; the total can be 0, never negative. | Valid business case (e.g. a goodwill voucher). How a zero-total order is paid is decided in the orders flow. |
 
 ## Project layout
 
