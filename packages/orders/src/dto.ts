@@ -1,61 +1,16 @@
 import type { Email, Job, Order, OrderItem, PaymentAttempt } from '@fena/db';
-import { type OrderStatus, type PaymentStatus, percentToBps } from '@fena/shared';
+import {
+  type CustomerDto,
+  type EmailDto,
+  type OrderAction,
+  type OrderDto,
+  type OrderSummaryDto,
+  percentToBps,
+} from '@fena/shared';
 
-// The JSON shapes the API returns. Kept separate from database rows so the
-// schema can change without breaking clients.
+export type { CustomerDto, EmailDto, OrderAction, OrderDto, OrderSummaryDto };
 
-export type OrderAction = 'pay' | 'refund';
-
-export interface OrderSummaryDto {
-  id: string;
-  number: number;
-  customerEmail: string;
-  currency: Order['currency'];
-  totalMinor: number;
-  itemCount: number;
-  status: OrderStatus;
-  paymentStatus: PaymentStatus;
-  createdAt: string;
-  expiresAt: string;
-}
-
-export interface OrderDto extends Omit<OrderSummaryDto, 'itemCount'> {
-  deliveryCountry: Order['deliveryCountry'];
-  vatRateBps: number;
-  coupon: { code: string; percentageBps: number; category: Order['couponCategory'] } | null;
-  lines: {
-    productId: string;
-    productName: string;
-    category: OrderItem['productCategory'];
-    unitPriceMinor: number;
-    quantity: number;
-    subtotalMinor: number;
-    discountMinor: number;
-    vatMinor: number;
-    totalMinor: number;
-  }[];
-  subtotalMinor: number;
-  discountMinor: number;
-  vatMinor: number;
-  paidAt: string | null;
-  expiredAt: string | null;
-  refundRequestedAt: string | null;
-  refundedAt: string | null;
-  paymentAttempts: { outcome: PaymentAttempt['outcome']; failureReason: string | null; createdAt: string }[];
-  /** Work the worker does for this order (confirmation email, refund) and how it's going. */
-  backgroundTasks: {
-    type: Job['type'];
-    status: Job['status'];
-    attempts: number;
-    maxAttempts: number;
-    lastError: string | null;
-    /** When the next attempt is due, if it's waiting to retry. */
-    nextAttemptAt: string | null;
-    completedAt: string | null;
-  }[];
-  /** What the customer can do next; the UI shows a button for each. */
-  availableActions: OrderAction[];
-}
+// Converts database rows into the API contract defined in @fena/shared (api.ts).
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
@@ -78,15 +33,6 @@ export function toOrderSummaryDto(order: Order, itemCount: number): OrderSummary
     createdAt: order.createdAt.toISOString(),
     expiresAt: order.expiresAt.toISOString(),
   };
-}
-
-export interface EmailDto {
-  id: string;
-  to: string;
-  subject: string;
-  text: string;
-  html: string;
-  sentAt: string;
 }
 
 export function toEmailDto(email: Email): EmailDto {

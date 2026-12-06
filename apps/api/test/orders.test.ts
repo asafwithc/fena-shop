@@ -12,6 +12,30 @@ const LIAM = 'liam.murphy@example.com'; // IE / EUR, TECH15 (electronics)
 const pay = (id: string, outcome: 'succeeded' | 'failed', key?: string) =>
   t.post(`/api/orders/${id}/payments`, { outcome }, key ? { 'idempotency-key': key } : {});
 
+describe('customer lookup', () => {
+  it("returns the customer's currency, country and coupons, showing which are expired or used", async () => {
+    await t.createOrder({ email: ALICE, items: [{ productId: 'prd_009', quantity: 1 }], couponCode: 'WELCOME10' });
+    const res = await t.post('/api/customers/lookup', { email: 'ALICE.smith@example.com' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      name: 'Alice Smith',
+      deliveryCountry: 'GB',
+      orderCurrency: 'GBP',
+      coupons: [
+        { code: 'FURNITURE20', percentageBps: 2000, category: 'furniture', expired: false, used: false },
+        { code: 'SPRING15', expired: true, used: false },
+        { code: 'WELCOME10', expired: false, used: true },
+      ],
+    });
+  });
+
+  it('returns 422 for an unknown email', async () => {
+    const res = await t.post('/api/customers/lookup', { email: 'nobody@example.com' });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error.code).toBe('CUSTOMER_NOT_FOUND');
+  });
+});
+
 describe('quote', () => {
   it('prices a basket without creating an order', async () => {
     const res = await t.post('/api/orders/quote', {

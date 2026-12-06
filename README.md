@@ -51,6 +51,45 @@ Orders module for a small UK/Ireland e-commerce shop: checkout with coupons and 
    - Web app: http://localhost:5173
    - API: http://localhost:3000 (health checks at `/health/live` and `/health/ready`)
 
+## Try it
+
+Open http://localhost:5173 and enter a customer email at the top (there's no login; the brief asks only for an email). Good ones to try:
+
+| Email | What it shows |
+|---|---|
+| `liam.murphy@example.com` | Ireland, EUR, 23% VAT. Coupon `TECH15` (electronics only). 2 chairs + 1 headphones with TECH15 = **€697.99** |
+| `alice.smith@example.com` | UK, GBP, 20% VAT. `WELCOME10`, `FURNITURE20`, and an expired `SPRING15` |
+| `sophie.taylor@example.com` | UK delivery but pays in **EUR**: GBP-only products can't be added |
+| `aoife.kelly@example.com` | Several coupons, including 50% off everything |
+
+Things to try:
+- **Simulate a failed payment**, then a successful one. Watch the confirmation email appear on the order page; about 1 in 3 fail first and retry, which the page shows.
+- **Request a refund** on a paid order. It completes in the background a few seconds later.
+- **Leave an order unpaid.** It expires after 10 minutes even with the browser closed, and its stock goes back. To skip the wait:
+  `psql postgres://fena:fena@localhost:5432/fena -c "update orders set expires_at = now() where payment_status = 'pending'"`
+- **Put the last Desk Lamp in your cart**, buy it as another customer in a second browser, then try to order: checkout explains it's out of stock.
+
+All seed customers and the edge cases they cover are listed in [`seed/README.md`](seed/README.md).
+
+## Front end
+
+React + Vite, with React Router for pages and TanStack Query for server data. Plain CSS (mobile-first, follows the system dark mode); no UI library, since visual design isn't the focus.
+
+| Page | What it does |
+|---|---|
+| Shop `/` | Products with prices in the shopper's currency and stock labels. Uses the same availability rules as the server, so it never offers something checkout would reject. |
+| Cart `/cart` | Quantities, coupon (with the customer's own coupons as one-click chips), and a **live quote from the server** on every change, so the preview always equals the charge. Problems appear next to the item they concern. |
+| Order `/orders/:id` | Status, countdown to expiry, simulate payment success/failure, refund with confirmation, history, background tasks (email/refund status, retries) and the sent email. **Refreshes every 2 s while something can change on its own**, and stops once the order is settled. |
+| Orders `/orders` | Your orders or all orders, with "load more". A table on desktop, cards on phones. |
+
+Decisions:
+- **Prices are never calculated only in the browser.** The cart asks the API for a quote (debounced). The browser shares the pricing *types* and availability rules from `@fena/shared` but trusts the server's numbers.
+- **Each payment click sends a fresh idempotency key**, and the buttons are disabled while a request is in flight.
+- **Polling instead of WebSockets:** simple, works through any proxy, and the order page only polls while something is pending. Server-sent events would be the next step at scale.
+- **Customer email and cart are kept in `localStorage`**, so a reload doesn't lose them.
+- **The customer lookup uses POST**, so emails don't end up in URLs and access logs.
+- **Accessibility:** labelled inputs, errors announced with `role="alert"`, 44px touch targets, 16px inputs (no iOS zoom), keyboard focus styles. Email HTML is shown in a sandboxed iframe.
+
 ## Useful scripts
 
 | Script | What it does |
@@ -68,6 +107,7 @@ Orders module for a small UK/Ireland e-commerce shop: checkout with coupons and 
 | Method | Path | What it does |
 |---|---|---|
 | `GET` | `/api/products` | Product catalogue |
+| `POST` | `/api/customers/lookup` | Customer's currency, country and coupons by email: `{ email }` |
 | `POST` | `/api/orders/quote` | Prices a basket without saving it (checkout preview) |
 | `POST` | `/api/orders` | Creates an order: `{ email, items: [{ productId, quantity }], couponCode? }` |
 | `GET` | `/api/orders?email=&limit=&before=` | Lists orders, newest first, with cursor pagination |
@@ -105,7 +145,7 @@ Errors always look like `{ "error": { "code", "message", "details?" } }`: 400 fo
 - **Failed payments** don't cancel the order. There is no limit on retries within the 10 minutes.
 - **Zero-total orders** (100% coupon) need no payment and are confirmed immediately.
 - **Refunds** return the items to stock, as if the order was cancelled before dispatch or the goods came back. The coupon is not reissued, and the order still counts in `completedOrdersCount`. Reissuing a coupon is a customer-service decision.
-- **No authentication** (out of scope). Order ids are random UUIDs, so they can't be guessed from one another, but anyone with a link can see that order. Listing orders by email would need login in production.
+- **No authentication** (out of scope). Order ids are random UUIDs, so they can't be guessed from one another, but anyone with a link can see that order. Listing orders by email, and looking up a customer's coupons by email, would need login in production.
 
 ## Background processing
 
@@ -153,9 +193,9 @@ The pricing engine lives in [`packages/shared/src/pricing.ts`](packages/shared/s
 apps/
   api/      Fastify HTTP API (stateless, scales horizontally)
   worker/   Background work: order expiry, confirmation emails, refunds (simulated mailer and provider)
-  web/      React + Vite front end
+  web/      React + Vite front end (shop, cart, orders)
 packages/
-  shared/   Domain types, money helpers and the pricing engine (pure, used by all apps)
+  shared/   Domain types, money helpers, pricing engine and the API contract types (pure, used by all apps)
   orders/   Order lifecycle and the Postgres job queue (used by the API and the worker)
   db/       Drizzle schema, migrations, DB client and seed loader
 seed/       Initial customers and products (written by us; see seed/README.md)

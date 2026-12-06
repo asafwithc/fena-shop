@@ -19,9 +19,18 @@ import {
   type PricingProduct,
   type Quote,
   normaliseCouponCode,
+  percentToBps,
   priceOrder,
 } from '@fena/shared';
-import { type EmailDto, type OrderDto, type OrderSummaryDto, toEmailDto, toOrderDto, toOrderSummaryDto } from './dto';
+import {
+  type CustomerDto,
+  type EmailDto,
+  type OrderDto,
+  type OrderSummaryDto,
+  toEmailDto,
+  toOrderDto,
+  toOrderSummaryDto,
+} from './dto';
 import { OrderError } from './errors';
 import { enqueueJob } from './jobs';
 
@@ -119,6 +128,29 @@ async function priceForCustomer(db: DbOrTx, input: OrderInput, lock: boolean) {
     throw new OrderError('PRICING_FAILED', 'The order could not be priced.', result.errors);
   }
   return { customer, coupons, quote: result.quote };
+}
+
+/**
+ * Finds a customer by email for the shop's "shopping as" box: currency, country and coupons.
+ * Without authentication anyone who knows an email can call this (see README limitations).
+ */
+export async function lookupCustomer(db: Database, email: string): Promise<CustomerDto> {
+  const { customer, coupons } = await loadCustomer(db, email, false);
+  return {
+    name: customer.name,
+    email: customer.email,
+    deliveryCountry: customer.deliveryCountry,
+    orderCurrency: customer.orderCurrency,
+    coupons: coupons
+      .map((c) => ({
+        code: c.code,
+        percentageBps: percentToBps(c.discountPercentage),
+        category: c.category,
+        expired: c.expired,
+        used: c.redeemedByOrderId !== null,
+      }))
+      .sort((a, b) => a.code.localeCompare(b.code)),
+  };
 }
 
 /** Prices a basket without saving anything. Used for the checkout preview. */

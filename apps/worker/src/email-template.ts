@@ -30,7 +30,7 @@ export function renderOrderConfirmation(order: OrderDto): { subject: string; tex
   ].join('\n');
 
   const html = `<!doctype html>
-<html><body style="font-family: system-ui, sans-serif; max-width: 560px; margin: 0 auto; color: #222">
+<html><body style="font-family: system-ui, sans-serif; max-width: 560px; margin: 0 auto; padding: 16px; color: #222">
   <h1 style="font-size: 20px">Thank you for your order!</h1>
   <p>Order <strong>#${order.number}</strong> has been paid and confirmed.</p>
   <table style="width: 100%; border-collapse: collapse">

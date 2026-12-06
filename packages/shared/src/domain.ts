@@ -26,3 +26,12 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 /** Describes the money. Failed attempts are kept in payment_attempts; the order stays `pending`. */
 export const PAYMENT_STATUSES = ['pending', 'paid', 'expired', 'refund_pending', 'refunded'] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+export const PAYMENT_OUTCOMES = ['succeeded', 'failed'] as const;
+export type PaymentOutcome = (typeof PAYMENT_OUTCOMES)[number];
+
+export const JOB_TYPES = ['send_order_confirmation', 'process_refund'] as const;
+export type JobType = (typeof JOB_TYPES)[number];
+
+export const JOB_STATUSES = ['pending', 'running', 'completed', 'dead'] as const;
+export type JobStatus = (typeof JOB_STATUSES)[number];

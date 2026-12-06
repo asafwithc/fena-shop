@@ -14,7 +14,16 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { CATEGORIES, COUNTRIES, CURRENCIES, ORDER_STATUSES, PAYMENT_STATUSES } from '@fena/shared';
+import {
+  CATEGORIES,
+  COUNTRIES,
+  CURRENCIES,
+  JOB_STATUSES,
+  JOB_TYPES,
+  ORDER_STATUSES,
+  PAYMENT_OUTCOMES,
+  PAYMENT_STATUSES,
+} from '@fena/shared';
 
 // Money is always stored as integer minor units (pence / cents).
 // Column names are snake_case in Postgres (see `casing` in client.ts and drizzle.config.ts).
@@ -24,7 +33,7 @@ export const currencyEnum = pgEnum('currency', CURRENCIES);
 export const categoryEnum = pgEnum('category', CATEGORIES);
 export const orderStatusEnum = pgEnum('order_status', ORDER_STATUSES);
 export const paymentStatusEnum = pgEnum('payment_status', PAYMENT_STATUSES);
-export const paymentOutcomeEnum = pgEnum('payment_outcome', ['succeeded', 'failed']);
+export const paymentOutcomeEnum = pgEnum('payment_outcome', PAYMENT_OUTCOMES);
 
 const timestamps = {
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -209,8 +218,8 @@ export const paymentAttempts = pgTable(
 // Background jobs (transactional outbox) and sent emails
 // ---------------------------------------------------------------------------
 
-export const jobTypeEnum = pgEnum('job_type', ['send_order_confirmation', 'process_refund']);
-export const jobStatusEnum = pgEnum('job_status', ['pending', 'running', 'completed', 'dead']);
+export const jobTypeEnum = pgEnum('job_type', JOB_TYPES);
+export const jobStatusEnum = pgEnum('job_status', JOB_STATUSES);
 
 /**
  * Work for the worker. Rows are inserted in the same transaction as the business
