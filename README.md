@@ -61,7 +61,7 @@ Orders module for a small UK/Ireland e-commerce shop: checkout with coupons and 
 | `npm run db:reset` | Wipes all data, migrates and reseeds (refuses in production) |
 | `npm run db:generate` | Generates a new migration after editing `packages/db/src/schema.ts` |
 | `npm run typecheck` | Type-checks every workspace |
-| `npm test` | Runs the unit tests and the API integration tests (needs the `fena_test` database) |
+| `npm test` | Runs the unit tests and the API and worker integration tests (needs the `fena_test` database) |
 
 ## API
 
@@ -71,7 +71,8 @@ Orders module for a small UK/Ireland e-commerce shop: checkout with coupons and 
 | `POST` | `/api/orders/quote` | Prices a basket without saving it (checkout preview) |
 | `POST` | `/api/orders` | Creates an order: `{ email, items: [{ productId, quantity }], couponCode? }` |
 | `GET` | `/api/orders?email=&limit=&before=` | Lists orders, newest first, with cursor pagination |
-| `GET` | `/api/orders/:id` | Order details, payment attempts and the actions available now |
+| `GET` | `/api/orders/:id` | Order details, payment attempts, background tasks and the actions available now |
+| `GET` | `/api/orders/:id/emails` | Emails sent for the order (simulated mailer) |
 | `POST` | `/api/orders/:id/payments` | Simulates a payment: `{ outcome: "succeeded" \| "failed" }`, optional `Idempotency-Key` header |
 | `POST` | `/api/orders/:id/refund` | Requests a full refund (202; the worker completes it) |
 
@@ -106,6 +107,29 @@ Errors always look like `{ "error": { "code", "message", "details?" } }`: 400 fo
 - **Refunds** return the items to stock, as if the order was cancelled before dispatch or the goods came back. The coupon is not reissued, and the order still counts in `completedOrdersCount`. Reissuing a coupon is a customer-service decision.
 - **No authentication** (out of scope). Order ids are random UUIDs, so they can't be guessed from one another, but anyone with a link can see that order. Listing orders by email would need login in production.
 
+## Background processing
+
+The worker (`apps/worker`) does everything that must happen without an incoming request. It's a separate process, so it can be scaled and restarted independently of the API.
+
+| Work | How it's triggered | Behaviour |
+|---|---|---|
+| **Order expiry** | Sweeps every 5 s for unpaid orders past their deadline | Doesn't depend on the customer or the browser. Releases stock and coupon. Payments after the deadline are also refused by the API, so the few seconds between sweeps can't be exploited. |
+| **Confirmation email** | Job queued in the same transaction as the successful payment | Payment returns immediately. A failed send never changes the order. Up to 6 attempts with exponential backoff (5 s, 10 s, 20 s…), then marked `dead`. |
+| **Refund** | Job queued in the same transaction as the refund request | Calls the simulated payment provider, retries failures (up to 10 attempts), then marks the order refunded and returns the stock. |
+
+**Why a `jobs` table instead of a separate queue (Redis, SQS, pg-boss)?**
+The job row is inserted in the same database transaction as the payment (the *transactional outbox* pattern). If the payment is saved, the job is too; if it rolls back, the job never existed. With a separate queue you can end up with a payment saved but its message lost, or a message for a payment that was rolled back. Postgres is already required, so this adds no infrastructure. At much higher volume, a relay would forward these rows to a dedicated broker (see production notes).
+
+**How jobs stay safe with several workers and crashes**
+- Workers claim jobs with `FOR UPDATE SKIP LOCKED`, so two workers never take the same job.
+- A claimed job is leased for 60 s. If its worker crashes, the lease runs out and another worker takes it over. Nothing is lost on a restart.
+- Delivery is therefore *at least once*, so every handler is safe to repeat:
+  - The email is stored once per job (unique `job_id`).
+  - A refund is skipped if the order is already refunded, and is sent with an idempotency key, as real providers expect.
+- After the last attempt a job is marked `dead` with its last error, rather than retried forever. In production this would raise an alert. The order page shows each task's status, attempts and last error.
+
+**Simulation:** by default 30% of emails and 20% of refunds fail temporarily, so retries are visible. Set `EMAIL_FAILURE_RATE=0` and `REFUND_FAILURE_RATE=0` to turn this off. Sent emails are stored in the `emails` table and returned by `GET /api/orders/:id/emails`.
+
 ## Pricing decisions
 
 The pricing engine lives in [`packages/shared/src/pricing.ts`](packages/shared/src/pricing.ts). It is pure, so the API and the checkout preview use exactly the same code.
@@ -128,11 +152,11 @@ The pricing engine lives in [`packages/shared/src/pricing.ts`](packages/shared/s
 ```
 apps/
   api/      Fastify HTTP API (stateless, scales horizontally)
-  worker/   Background jobs: expiry, emails, refunds
+  worker/   Background work: order expiry, confirmation emails, refunds (simulated mailer and provider)
   web/      React + Vite front end
 packages/
   shared/   Domain types, money helpers and the pricing engine (pure, used by all apps)
-  orders/   Order lifecycle: create, pay, refund, expire (used by the API and the worker)
+  orders/   Order lifecycle and the Postgres job queue (used by the API and the worker)
   db/       Drizzle schema, migrations, DB client and seed loader
 seed/       Initial customers and products (written by us; see seed/README.md)
 ```

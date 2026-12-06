@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { createOrder, getOrder, listOrders, payOrder, quoteOrder, requestRefund } from '@fena/orders';
+import { createOrder, getOrder, listOrderEmails, listOrders, payOrder, quoteOrder, requestRefund } from '@fena/orders';
 import type { AppDeps } from '../app';
 import { parse } from '../http';
 
@@ -37,6 +37,13 @@ export const orderRoutes: FastifyPluginAsync<AppDeps> = async (app, { db }) => {
   app.get('/orders', async (req) => listOrders(db, parse(listQuery, req.query)));
 
   app.get('/orders/:id', async (req) => getOrder(db, parse(idParams, req.params).id));
+
+  /** Emails sent for the order by the simulated mailer, so they can be viewed in the app. */
+  app.get('/orders/:id/emails', async (req) => {
+    const { id } = parse(idParams, req.params);
+    await getOrder(db, id); // 404 for unknown orders
+    return listOrderEmails(db, id);
+  });
 
   /** Simulates a payment attempt. Send an Idempotency-Key header to make retries safe. */
   app.post('/orders/:id/payments', async (req) => {

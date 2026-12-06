@@ -1,25 +1,33 @@
-import { sql } from 'drizzle-orm';
-import { createDb, requireDatabaseUrl } from '@fena/db';
+import { pino } from 'pino';
+import { createDb } from '@fena/db';
+import { loadConfig } from './config';
+import { createWorker } from './worker';
 
-// The worker runs everything that must happen without an incoming API request:
-// order expiry, confirmation emails and refund processing (added in Phase 4).
-// It is a separate process so it can be scaled and restarted independently of the API.
+const config = loadConfig();
+const log = pino({
+  name: 'worker',
+  level: config.LOG_LEVEL,
+  ...(config.NODE_ENV === 'development' && { transport: { target: 'pino-pretty' } }),
+});
 
-const { db, close } = createDb(requireDatabaseUrl(), { max: 5 });
+const { db, close } = createDb(config.DATABASE_URL, { max: config.WORKER_CONCURRENCY + 2 });
+const worker = createWorker(db, config, log);
+worker.start();
+log.info(
+  { concurrency: config.WORKER_CONCURRENCY, emailFailureRate: config.EMAIL_FAILURE_RATE, refundFailureRate: config.REFUND_FAILURE_RATE },
+  'worker started',
+);
 
-await db.execute(sql`select 1`);
-console.log('[worker] connected to database, waiting for jobs');
-
+// Graceful shutdown: finish running jobs, then exit. Anything unfinished is picked
+// up again by another worker once its lease expires, so nothing is lost on a crash either.
 let shuttingDown = false;
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {
     if (shuttingDown) return;
     shuttingDown = true;
-    console.log(`[worker] ${signal} received, shutting down`);
+    log.info({ signal }, 'shutting down');
+    await worker.stop();
     await close();
     process.exit(0);
   });
 }
-
-// Keep the process alive until job handlers are registered in Phase 4.
-setInterval(() => {}, 60_000);

@@ -205,9 +205,72 @@ export const paymentAttempts = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// Background jobs (transactional outbox) and sent emails
+// ---------------------------------------------------------------------------
+
+export const jobTypeEnum = pgEnum('job_type', ['send_order_confirmation', 'process_refund']);
+export const jobStatusEnum = pgEnum('job_status', ['pending', 'running', 'completed', 'dead']);
+
+/**
+ * Work for the worker. Rows are inserted in the same transaction as the business
+ * change that needs them (e.g. a payment), so a job can never be lost or created
+ * for a change that was rolled back.
+ */
+export const jobs = pgTable(
+  'jobs',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    type: jobTypeEnum().notNull(),
+    orderId: uuid()
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    status: jobStatusEnum().notNull().default('pending'),
+    /** Incremented each time a worker picks the job up. */
+    attempts: integer().notNull().default(0),
+    maxAttempts: integer().notNull(),
+    /** Not picked up before this time (used for retry backoff). */
+    runAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** While running: if the worker dies, another may take the job after this time. */
+    lockedUntil: timestamp({ withTimezone: true }),
+    lastError: text(),
+    completedAt: timestamp({ withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    // One job of each type per order, so a duplicate request can't send two emails.
+    unique('jobs_order_type_key').on(t.orderId, t.type),
+    index('jobs_ready_idx').on(t.runAt).where(sql`${t.status} IN ('pending', 'running')`),
+  ],
+);
+
+/** Emails "sent" by the simulated mailer, so they can be viewed in the app. */
+export const emails = pgTable(
+  'emails',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    /** Unique: if a job is retried after a send succeeded, the email isn't stored twice. */
+    jobId: uuid()
+      .notNull()
+      .references(() => jobs.id, { onDelete: 'cascade' }),
+    orderId: uuid()
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    to: text().notNull(),
+    subject: text().notNull(),
+    text: text().notNull(),
+    html: text().notNull(),
+    sentAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('emails_job_key').on(t.jobId), index('emails_order_idx').on(t.orderId)],
+);
+
 export type Customer = typeof customers.$inferSelect;
 export type DiscountCoupon = typeof discountCoupons.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type OrderItem = typeof orderItems.$inferSelect;
 export type PaymentAttempt = typeof paymentAttempts.$inferSelect;
+export type Job = typeof jobs.$inferSelect;
+export type JobType = (typeof jobTypeEnum.enumValues)[number];
+export type Email = typeof emails.$inferSelect;

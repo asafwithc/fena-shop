@@ -104,6 +104,6 @@ export async function seed(db: Database): Promise<{ customers: number; coupons: 
 /** Removes every row, keeping the schema. Used by tests and `db:reset`. */
 export async function truncateAll(db: Database): Promise<void> {
   await db.execute(
-    sql`TRUNCATE payment_attempts, order_items, orders, discount_coupons, products, customers RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE emails, jobs, payment_attempts, order_items, orders, discount_coupons, products, customers RESTART IDENTITY CASCADE`,
   );
 }

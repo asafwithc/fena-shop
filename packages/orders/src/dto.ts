@@ -1,4 +1,4 @@
-import type { Order, OrderItem, PaymentAttempt } from '@fena/db';
+import type { Email, Job, Order, OrderItem, PaymentAttempt } from '@fena/db';
 import { type OrderStatus, type PaymentStatus, percentToBps } from '@fena/shared';
 
 // The JSON shapes the API returns. Kept separate from database rows so the
@@ -42,6 +42,17 @@ export interface OrderDto extends Omit<OrderSummaryDto, 'itemCount'> {
   refundRequestedAt: string | null;
   refundedAt: string | null;
   paymentAttempts: { outcome: PaymentAttempt['outcome']; failureReason: string | null; createdAt: string }[];
+  /** Work the worker does for this order (confirmation email, refund) and how it's going. */
+  backgroundTasks: {
+    type: Job['type'];
+    status: Job['status'];
+    attempts: number;
+    maxAttempts: number;
+    lastError: string | null;
+    /** When the next attempt is due, if it's waiting to retry. */
+    nextAttemptAt: string | null;
+    completedAt: string | null;
+  }[];
   /** What the customer can do next; the UI shows a button for each. */
   availableActions: OrderAction[];
 }
@@ -69,7 +80,27 @@ export function toOrderSummaryDto(order: Order, itemCount: number): OrderSummary
   };
 }
 
-export function toOrderDto(order: Order, items: OrderItem[], attempts: PaymentAttempt[]): OrderDto {
+export interface EmailDto {
+  id: string;
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  sentAt: string;
+}
+
+export function toEmailDto(email: Email): EmailDto {
+  return {
+    id: email.id,
+    to: email.to,
+    subject: email.subject,
+    text: email.text,
+    html: email.html,
+    sentAt: email.sentAt.toISOString(),
+  };
+}
+
+export function toOrderDto(order: Order, items: OrderItem[], attempts: PaymentAttempt[], tasks: Job[]): OrderDto {
   return {
     id: order.id,
     number: order.number,
@@ -108,6 +139,15 @@ export function toOrderDto(order: Order, items: OrderItem[], attempts: PaymentAt
       outcome: a.outcome,
       failureReason: a.failureReason,
       createdAt: a.createdAt.toISOString(),
+    })),
+    backgroundTasks: tasks.map((j) => ({
+      type: j.type,
+      status: j.status,
+      attempts: j.attempts,
+      maxAttempts: j.maxAttempts,
+      lastError: j.lastError,
+      nextAttemptAt: j.status === 'pending' ? j.runAt.toISOString() : null,
+      completedAt: iso(j.completedAt),
     })),
     availableActions: availableActions(order),
   };

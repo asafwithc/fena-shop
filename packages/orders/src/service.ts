@@ -5,6 +5,8 @@ import {
   type Transaction,
   customers,
   discountCoupons,
+  emails,
+  jobs,
   orderItems,
   orders,
   paymentAttempts,
@@ -19,8 +21,9 @@ import {
   normaliseCouponCode,
   priceOrder,
 } from '@fena/shared';
-import { type OrderDto, type OrderSummaryDto, toOrderDto, toOrderSummaryDto } from './dto';
+import { type EmailDto, type OrderDto, type OrderSummaryDto, toEmailDto, toOrderDto, toOrderSummaryDto } from './dto';
 import { OrderError } from './errors';
+import { enqueueJob } from './jobs';
 
 /*
  * Order lifecycle. Every state change is a single database transaction and is
@@ -202,6 +205,7 @@ export async function createOrder(db: Database, input: OrderInput): Promise<Orde
 
     if (isFree) {
       await incrementCustomerCount(tx, customer.id, 'completed');
+      await enqueueJob(tx, 'send_order_confirmation', order.id);
     }
 
     return order.id;
@@ -219,15 +223,23 @@ export async function getOrder(db: DbOrTx, orderId: string): Promise<OrderDto> {
   const [order] = await db.select().from(orders).where(eq(orders.id, orderId));
   if (!order) throw notFound();
 
-  const [items, attempts] = await Promise.all([
+  const [items, attempts, tasks] = await Promise.all([
     db.select().from(orderItems).where(eq(orderItems.orderId, orderId)).orderBy(asc(orderItems.lineNumber)),
     db
       .select()
       .from(paymentAttempts)
       .where(eq(paymentAttempts.orderId, orderId))
       .orderBy(asc(paymentAttempts.createdAt)),
+    db.select().from(jobs).where(eq(jobs.orderId, orderId)).orderBy(asc(jobs.createdAt)),
   ]);
-  return toOrderDto(order, items, attempts);
+  return toOrderDto(order, items, attempts, tasks);
+}
+
+/** Emails sent for an order (from the simulated mailer), newest first. */
+export async function listOrderEmails(db: Database, orderId: string): Promise<EmailDto[]> {
+  if (!UUID_RE.test(orderId)) throw notFound();
+  const rows = await db.select().from(emails).where(eq(emails.orderId, orderId)).orderBy(desc(emails.sentAt));
+  return rows.map(toEmailDto);
 }
 
 export interface ListOrdersInput {
@@ -314,6 +326,8 @@ export async function payOrder(db: Database, orderId: string, input: PaymentInpu
         .set({ paymentStatus: 'paid', status: 'confirmed', paidAt: sql`now()` })
         .where(eq(orders.id, orderId));
       await incrementCustomerCount(tx, order.customerId, 'completed');
+      // Only queued here; the worker sends it, so email never delays or breaks the payment.
+      await enqueueJob(tx, 'send_order_confirmation', orderId);
     }
     return 'processed' as const;
   });
@@ -333,11 +347,15 @@ export async function payOrder(db: Database, orderId: string, input: PaymentInpu
 export async function requestRefund(db: Database, orderId: string): Promise<OrderDto> {
   if (!UUID_RE.test(orderId)) throw notFound();
 
-  const [updated] = await db
-    .update(orders)
-    .set({ paymentStatus: 'refund_pending', refundRequestedAt: sql`now()` })
-    .where(and(eq(orders.id, orderId), eq(orders.paymentStatus, 'paid')))
-    .returning({ id: orders.id });
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(orders)
+      .set({ paymentStatus: 'refund_pending', refundRequestedAt: sql`now()` })
+      .where(and(eq(orders.id, orderId), eq(orders.paymentStatus, 'paid')))
+      .returning({ id: orders.id });
+    if (row) await enqueueJob(tx, 'process_refund', orderId);
+    return row;
+  });
 
   if (!updated) {
     const [order] = await db.select().from(orders).where(eq(orders.id, orderId));
