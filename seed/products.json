@@ -1,0 +1,119 @@
+[
+  {
+    "id": "prd_001",
+    "name": "Oak Dining Table",
+    "shortDescription": "Solid oak table that seats six.",
+    "inStock": 5,
+    "allowSellingWhenOutOfStock": false,
+    "category": "furniture",
+    "priceList": { "gbpMinor": 49900, "eurMinor": 57900 }
+  },
+  {
+    "id": "prd_002",
+    "name": "Ergonomic Office Chair",
+    "shortDescription": "Adjustable chair with lumbar support.",
+    "inStock": 12,
+    "allowSellingWhenOutOfStock": false,
+    "category": "furniture",
+    "priceList": { "gbpMinor": 18999, "eurMinor": 21999 }
+  },
+  {
+    "id": "prd_003",
+    "name": "Walnut Bookshelf",
+    "shortDescription": "Five-shelf bookcase, made to order.",
+    "inStock": 0,
+    "allowSellingWhenOutOfStock": true,
+    "category": "furniture",
+    "priceList": { "gbpMinor": 22900, "eurMinor": 26500 }
+  },
+  {
+    "id": "prd_004",
+    "name": "Bedside Table",
+    "shortDescription": "Compact bedside table with one drawer.",
+    "inStock": 0,
+    "allowSellingWhenOutOfStock": false,
+    "category": "furniture",
+    "priceList": { "gbpMinor": 7999, "eurMinor": 9299 }
+  },
+  {
+    "id": "prd_005",
+    "name": "Wireless Headphones",
+    "shortDescription": "Over-ear, noise cancelling, 30h battery.",
+    "inStock": 30,
+    "allowSellingWhenOutOfStock": false,
+    "category": "electronics",
+    "priceList": { "gbpMinor": 12999, "eurMinor": 14999 }
+  },
+  {
+    "id": "prd_006",
+    "name": "27\" 4K Monitor",
+    "shortDescription": "IPS panel with USB-C power delivery.",
+    "inStock": 2,
+    "allowSellingWhenOutOfStock": false,
+    "category": "electronics",
+    "priceList": { "gbpMinor": 32900, "eurMinor": 37900 }
+  },
+  {
+    "id": "prd_007",
+    "name": "Mechanical Keyboard",
+    "shortDescription": "UK layout, hot-swappable switches.",
+    "inStock": 15,
+    "allowSellingWhenOutOfStock": false,
+    "category": "electronics",
+    "priceList": { "gbpMinor": 8999 }
+  },
+  {
+    "id": "prd_008",
+    "name": "Smart Speaker",
+    "shortDescription": "Voice assistant speaker, EU plug.",
+    "inStock": 20,
+    "allowSellingWhenOutOfStock": false,
+    "category": "electronics",
+    "priceList": { "eurMinor": 6999 }
+  },
+  {
+    "id": "prd_009",
+    "name": "USB-C Cable (2m)",
+    "shortDescription": "Braided 100W charging cable.",
+    "inStock": 100,
+    "allowSellingWhenOutOfStock": false,
+    "category": null,
+    "priceList": { "gbpMinor": 1299, "eurMinor": 1499 }
+  },
+  {
+    "id": "prd_010",
+    "name": "Desk Lamp",
+    "shortDescription": "LED lamp with dimmer. Last one in stock.",
+    "inStock": 1,
+    "allowSellingWhenOutOfStock": false,
+    "category": null,
+    "priceList": { "gbpMinor": 3499, "eurMinor": 3999 }
+  },
+  {
+    "id": "prd_011",
+    "name": "Aluminium Laptop Stand",
+    "shortDescription": "Foldable stand, back in stock soon.",
+    "inStock": 0,
+    "allowSellingWhenOutOfStock": true,
+    "category": null,
+    "priceList": { "gbpMinor": 4599, "eurMinor": 5299 }
+  },
+  {
+    "id": "prd_012",
+    "name": "Cotton Throw Cushion",
+    "shortDescription": "45x45cm cushion, assorted colours.",
+    "inStock": 40,
+    "allowSellingWhenOutOfStock": false,
+    "category": null,
+    "priceList": { "gbpMinor": 1666, "eurMinor": 1999 }
+  },
+  {
+    "id": "prd_013",
+    "name": "Discontinued Side Table",
+    "shortDescription": "No longer priced in any currency.",
+    "inStock": 3,
+    "allowSellingWhenOutOfStock": false,
+    "category": "furniture",
+    "priceList": {}
+  }
+]

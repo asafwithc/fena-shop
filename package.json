@@ -1,0 +1,25 @@
+{
+  "name": "fena-orders",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n api,worker,web -c blue,magenta,green \"npm:dev -w @fena/api\" \"npm:dev -w @fena/worker\" \"npm:dev -w @fena/web\"",
+    "db:generate": "npm run generate -w @fena/db",
+    "db:migrate": "npm run migrate -w @fena/db",
+    "db:seed": "npm run seed -w @fena/db",
+    "db:reset": "npm run reset -w @fena/db",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "concurrently": "^10.1.0",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,87 @@
+[
+  {
+    "id": "cus_001",
+    "name": "Alice Smith",
+    "email": "alice.smith@example.com",
+    "deliveryCountry": "GB",
+    "orderCurrency": "GBP",
+    "completedOrdersCount": 5,
+    "abandonedOrdersCount": 0,
+    "discountCoupons": [
+      { "code": "WELCOME10", "expired": false, "discountPercentage": 10, "category": null },
+      { "code": "FURNITURE20", "expired": false, "discountPercentage": 20, "category": "furniture" },
+      { "code": "SPRING15", "expired": true, "discountPercentage": 15, "category": null }
+    ]
+  },
+  {
+    "id": "cus_002",
+    "name": "Liam Murphy",
+    "email": "liam.murphy@example.com",
+    "deliveryCountry": "IE",
+    "orderCurrency": "EUR",
+    "completedOrdersCount": 2,
+    "abandonedOrdersCount": 1,
+    "discountCoupons": [
+      { "code": "TECH15", "expired": false, "discountPercentage": 15, "category": "electronics" },
+      { "code": "IRL5", "expired": true, "discountPercentage": 5, "category": null }
+    ]
+  },
+  {
+    "id": "cus_003",
+    "name": "Sophie Taylor",
+    "email": "sophie.taylor@example.com",
+    "deliveryCountry": "GB",
+    "orderCurrency": "EUR",
+    "completedOrdersCount": 0,
+    "abandonedOrdersCount": 0,
+    "discountCoupons": [
+      { "code": "WELCOME10", "expired": false, "discountPercentage": 10, "category": null }
+    ]
+  },
+  {
+    "id": "cus_004",
+    "name": "Ciara Byrne",
+    "email": "ciara.byrne@example.com",
+    "deliveryCountry": "IE",
+    "orderCurrency": "GBP",
+    "completedOrdersCount": 1,
+    "abandonedOrdersCount": 0,
+    "discountCoupons": []
+  },
+  {
+    "id": "cus_005",
+    "name": "James Wilson",
+    "email": "james.wilson@example.com",
+    "deliveryCountry": "GB",
+    "orderCurrency": "GBP",
+    "completedOrdersCount": 0,
+    "abandonedOrdersCount": 3,
+    "discountCoupons": []
+  },
+  {
+    "id": "cus_006",
+    "name": "Aoife Kelly",
+    "email": "aoife.kelly@example.com",
+    "deliveryCountry": "IE",
+    "orderCurrency": "EUR",
+    "completedOrdersCount": 12,
+    "abandonedOrdersCount": 2,
+    "discountCoupons": [
+      { "code": "VIP50", "expired": false, "discountPercentage": 50, "category": null },
+      { "code": "HOME25", "expired": false, "discountPercentage": 25, "category": "furniture" },
+      { "code": "BLACKFRIDAY30", "expired": true, "discountPercentage": 30, "category": "electronics" }
+    ]
+  },
+  {
+    "id": "cus_007",
+    "name": "Noah Brown",
+    "email": "noah.brown@example.com",
+    "deliveryCountry": "GB",
+    "orderCurrency": "GBP",
+    "completedOrdersCount": 3,
+    "abandonedOrdersCount": 0,
+    "discountCoupons": [
+      { "code": "GADGET12", "expired": false, "discountPercentage": 12.5, "category": "electronics" }
+    ]
+  }
+]
