@@ -1,143 +1,134 @@
 # Fena Orders
 
-The Orders module for a small UK and Ireland e-commerce shop. Customers browse products, build an order, apply a coupon, see VAT and totals, and simulate payment. Unpaid orders expire after 10 minutes on the server. Paid orders get a confirmation email from a background worker, with retries, and can be refunded.
+An Orders module for a small UK and Ireland online shop. Customers pick products, apply a coupon, see VAT and the total, and simulate a payment. Unpaid orders expire after 10 minutes. Paid orders get a confirmation email and can be refunded.
 
-**Stack:** Node.js + TypeScript (Fastify), React (Vite), PostgreSQL (Drizzle). Tested with Vitest and Playwright.
+**Built with:** Node.js + TypeScript (Fastify), React, PostgreSQL.
 
-## Quick start
+## Run it locally
 
-**Requirements:** Node.js 22.9+ (developed on 24, see `.nvmrc`) and PostgreSQL 14+.
+You need **Node.js 22.9+** and **PostgreSQL 14+**.
 
-1. Install dependencies:
+```bash
+npm install
+docker compose up -d          # starts Postgres (or use your own, see below)
+cp .env.example .env
+npm run db:migrate && npm run db:seed
+npm run dev                   # API, worker and web app
+```
 
-   ```bash
-   npm install
-   ```
+Open **http://localhost:5173**.
 
-2. Start Postgres. **With Docker:**
+No Docker? On macOS:
 
-   ```bash
-   docker compose up -d
-   ```
+```bash
+brew install postgresql@17 && brew services start postgresql@17
+psql -d postgres -c "create role fena login password 'fena';" -c "create database fena owner fena;" -c "create database fena_test owner fena;"
+```
 
-   **Or with Homebrew on macOS:**
-
-   ```bash
-   brew install postgresql@17 && brew services start postgresql@17
-   psql -d postgres -c "create role fena login password 'fena';" -c "create database fena owner fena;" -c "create database fena_test owner fena;"
-   ```
-
-3. Configure, create the tables and load the seed data:
-
-   ```bash
-   cp .env.example .env
-   npm run db:migrate && npm run db:seed
-   ```
-
-4. Run the API, worker and web app together:
-
-   ```bash
-   npm run dev
-   ```
-
-   Open **http://localhost:5173**. The API runs on http://localhost:3000.
-
-## Try it
-
-Enter a customer email at the top of the page. There's no login: the brief only asks for an email.
-
-| Email | What it shows |
-|---|---|
-| `liam.murphy@example.com` | Ireland, EUR, 23% VAT. 2 office chairs + 1 headphones with coupon `TECH15` (electronics only) = **€697.99** |
-| `alice.smith@example.com` | UK, GBP, 20% VAT. Coupons `WELCOME10`, `FURNITURE20`, and an expired `SPRING15` |
-| `sophie.taylor@example.com` | UK delivery but pays in **EUR**: GBP-only products can't be added |
-| `aoife.kelly@example.com` | Several coupons, including 50% off everything |
-
-Things to try:
-- **Simulate a failed payment, then a successful one.** The confirmation email appears on the order page. About 1 in 3 emails fail on the first try on purpose, and the page shows the retry.
-- **Request a refund.** It completes in the background a few seconds later.
-- **Leave an order unpaid.** It expires after 10 minutes, even with the browser closed, and its stock is released. To skip the wait:
-  `psql postgres://fena:fena@localhost:5432/fena -c "update orders set expires_at = now() where payment_status = 'pending'"`
-- **Race for the last Desk Lamp** from two browsers: only one order succeeds, and the other sees a clear message.
-
-The seed customers and products, and the edge cases each one covers, are listed in [seed/README.md](seed/README.md). Fena didn't provide seed data, so we wrote our own.
+**Try it:** enter `liam.murphy@example.com` at the top of the page (there's no login). Add 2 office chairs and 1 pair of headphones, apply coupon `TECH15`, and the total is **€697.99**. Then simulate a failed payment, a successful one, and a refund. Other test customers are listed in [seed/README.md](seed/README.md). Fena didn't send seed data, so I wrote it myself, with each customer and product covering an edge case.
 
 ## Architecture
 
+The diagram shows how I'd run it in production. Locally, the same three programs run on one machine.
+
 ```mermaid
-flowchart LR
-    browser(["Browser<br/>React app"]) -->|"/api"| api["API<br/>stateless, N instances"]
-    api -->|"transactions"| pg[("PostgreSQL<br/>orders, stock, jobs")]
-    worker["Worker<br/>N instances"] -->|"claim jobs, expire orders"| pg
-    worker -->|"emails"| mail["Email provider<br/>(simulated)"]
-    worker -->|"refunds"| pay["Payment provider<br/>(simulated)"]
+flowchart TB
+    browser(["Customer's browser"])
+    cdn["CDN<br/>serves the React app"]
+    lb["Load balancer"]
+    api["API servers × N<br/>handle requests"]
+    worker["Workers × N<br/>background tasks"]
+    db[("PostgreSQL<br/>orders, stock, coupons, job queue")]
+    email["Email service"]
+    pay["Payment service"]
+
+    browser --> cdn
+    browser -->|"API calls"| lb --> api
+    api -->|"read / write"| db
+    worker -->|"pick up jobs,<br/>expire unpaid orders"| db
+    worker -->|"send emails"| email
+    worker -->|"refunds"| pay
 ```
 
-- **The API** validates requests and applies the business rules. It is stateless, so any number of instances can run behind a load balancer.
-- **The worker** is a separate process for work that must happen without a request: expiring unpaid orders, sending confirmation emails and processing refunds.
-- **PostgreSQL** is the source of truth and also holds the job queue. A job is written in **the same transaction** as the payment or refund request (the *transactional outbox* pattern), so it can't be lost. Workers claim jobs with `FOR UPDATE SKIP LOCKED`, retry failures with exponential backoff, and mark a job `dead` after the last attempt.
-- **Every order state change is one transaction guarded by the current state.** With row locks taken in a fixed order, this keeps orders correct when many instances run at once: two customers can't buy the last item, and a payment can't race the expiry.
-
-The full production architecture is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): diagrams, data flows, and which parts are implemented, simulated, or still needed.
-
-## Key decisions and assumptions
-
-- **Currency comes from the customer, VAT from the delivery country**, independently. A product with no price in the customer's currency can't be ordered.
-- **VAT is charged after the discount**, rounded half up per line. Money is always integer minor units.
-- **Stock and the coupon are reserved when the order is created** and released if it expires, so nobody pays for something that sold out meanwhile.
-- **A failed payment keeps the order payable** until the deadline. A payment after the deadline is refused even if the worker hasn't expired the order yet.
-- **Email and refunds are asynchronous.** Payment never waits for or depends on email; a refund is accepted (202) and completed by the worker.
-- **Refunds return stock** and keep the coupon used. **A 100% coupon order** is confirmed without payment.
-
-All decisions, with their reasons, are in [docs/DECISIONS.md](docs/DECISIONS.md).
-
-## Tests
-
-| Layer | What it covers | Command |
-|---|---|---|
-| Unit (39) | Pricing: currency, VAT, coupons, rounding, limits, stock; plus 500 generated baskets that must always add up | `npm test` |
-| API integration (23) | Real Postgres. Five customers buying the last item at once, coupon races, idempotent and double payments, payment versus expiry, refunds, pagination | `npm test` |
-| Worker integration (17) | Email retries and backoff, giving up after max attempts, a crashed worker's job taken over, concurrent workers never doing a job twice, refunds | `npm test` |
-| End to end (8) | The full flow in a real browser on desktop and phone: order, failed then successful payment, email, refund, expiry, and validation | `npm run test:e2e` |
-
-The tests focus on the cases most likely to go wrong in production: concurrency, failures and retries. To prove the concurrency tests work, the locks were removed temporarily and the tests failed. The e2e tests use your installed Chrome locally, and CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs everything against a Postgres service.
-
-## Project layout
-
-```
-apps/
-  api/      Fastify HTTP API
-  worker/   Background work: order expiry, emails, refunds (simulated providers)
-  web/      React app, plus Playwright end-to-end tests in e2e/
-packages/
-  shared/   Pricing engine, money helpers, domain and API types (pure; used by every app)
-  orders/   Order lifecycle and the Postgres job queue (used by the API and worker)
-  db/       Drizzle schema, SQL migrations, seed loader
-seed/       Seed customers and products
-docs/       Architecture, decisions, API, production readiness, AI usage
-```
-
-| Script | What it does |
+| Part | What it does |
 |---|---|
-| `npm run dev` | API, worker and web app with live reload |
-| `npm run db:migrate` / `db:seed` / `db:reset` | Apply migrations / load seed data / wipe and reseed (refuses in production) |
-| `npm run typecheck` | Type-check every workspace |
-| `npm test` / `npm run test:e2e` | Unit and integration tests / browser tests (need the `fena_test` database) |
+| **Web app** (React) | Shop, cart, checkout, order pages. Works on phones and desktops. |
+| **API** (Fastify) | Checks requests, applies the business rules, saves to the database. It keeps nothing in memory, so you can run many copies. |
+| **Worker** | A separate program for things that must happen without a user request: expiring unpaid orders, sending emails, processing refunds. Many copies can run safely. |
+| **PostgreSQL** | Stores everything, including the job queue for the worker. |
+
+| | Built | Simulated | Needed for production |
+|---|---|---|---|
+| Web app, API, worker, database | ✅ | | Run several copies of each, behind a load balancer |
+| Job queue, retries, order expiry | ✅ | | — |
+| Payments | | ✅ (you pick success or failure) | A real provider like Stripe, confirming payments through webhooks |
+| Emails | | ✅ (saved in the database, 30% fail on purpose to show retries) | A real email service |
+| Login | | | Required. Out of scope for this task. |
+| Monitoring | Logs only | | Metrics and alerts |
+
+## Key decisions
+
+- **Every order change is one database transaction.** Changes only apply if the order is still in the expected state, for example "still unpaid". If two things happen at once, only one wins. Two customers can't buy the last item, and a payment can't sneak in after the order expired.
+- **Stock and the coupon are reserved when the order is created**, and released if it expires. Nobody pays for something that sold out while they were paying.
+- **The worker does slow or unreliable work.** Payment saves a "send email" job in the same transaction and replies straight away. If the email fails, the worker retries with growing delays (5 s, 10 s, 20 s…) and gives up after 6 tries. The order stays paid either way, and no email is ever lost.
+- **I used a Postgres table as the job queue, not RabbitMQ or Redis.** The job must be saved together with the payment, which a separate queue can't do in one step. Postgres was already there, so this adds nothing to run.
+- **Money is stored in whole pennies and cents**, never decimals, so totals never drift.
+- **One pricing module** is used by both the checkout preview and the real order, so the preview always matches the charge.
+
+## Assumptions
+
+- Prices use the customer's currency. VAT uses their delivery country (UK 20%, Ireland 23%). The two can differ: a UK customer can pay in EUR.
+- A product with no price in the customer's currency can't be ordered.
+- VAT is charged after the discount and rounded per line.
+- One coupon per order. A category coupon only discounts that category, and a coupon that wouldn't discount anything is rejected.
+- A failed payment keeps the order payable until the 10 minutes are up.
+- A refund returns the items to stock, and the coupon stays used.
+- Products that allow selling when out of stock can go below zero stock (backorders).
+- An order with a 100% coupon is confirmed without payment.
 
 ## Known limitations
 
-- **No authentication** (out of scope): anyone with an order link can view it, and customers can be looked up by email.
-- **Payments, refunds and email are simulated.** A real provider would confirm payments through webhooks.
-- **No admin tooling**: retrying a `dead` job means updating it in SQL.
-- **Orders expire within about 5 seconds after their deadline** (the sweep interval). Payment is refused exactly at the deadline, though.
-- **No metrics or alerting yet**, only structured logs.
+- No login: anyone with an order's link can view it.
+- Payments and emails are simulated.
+- Orders expire up to 5 seconds after their deadline (the worker checks every 5 s). A payment is still refused exactly at the deadline.
+- No admin screen to retry an email that failed 6 times.
 
-What production would need is in [docs/PRODUCTION.md](docs/PRODUCTION.md).
+## Tests
 
-## Documentation
+```bash
+npm test            # unit and integration tests (needs the fena_test database)
+npm run test:e2e    # browser tests (uses your installed Chrome)
+```
 
-- [Architecture](docs/ARCHITECTURE.md): production design, data flows, implemented vs simulated
-- [Decisions and assumptions](docs/DECISIONS.md): technology choices, pricing, order lifecycle, background jobs, front end
-- [API reference](docs/API.md)
-- [Production readiness](docs/PRODUCTION.md)
-- [How AI was used](docs/AI_USAGE.md)
+I focused on what's most likely to break in real use:
+
+- **Pricing** (39 tests): currencies, VAT, coupons, rounding, and stock limits.
+- **API with a real database** (23 tests): 5 customers buying the last item at once, double-clicking "Pay", and a payment racing the expiry.
+- **Worker** (17 tests): email retries, giving up, a worker crashing mid-job, and several workers never doing the same job twice.
+- **Browser** (8 tests, desktop and phone): the full order, pay, email and refund flow, plus expiry.
+
+To check that the concurrency tests really work, I removed the locks: the tests failed. CI runs everything on every push.
+
+## Production readiness
+
+Before going live, I'd add:
+
+- **Login**, so customers only see their own orders. Also rate limiting.
+- **A real payment provider**, with payments confirmed through webhooks.
+- **A real email service.**
+- **Containers and a managed database** with backups, plus database migrations as a separate deploy step.
+- **Monitoring:** alerts for failed payments, a growing job queue, and emails that failed every retry.
+
+The design already supports running several API servers and workers at once.
+
+## How I used AI
+
+I built this with **Claude Code** as a pair programmer, in six small phases. I approved each phase before it was committed. The AI wrote most of the code and tests, and checked its work by running the tests and clicking through the app in a browser. I kept notes on every decision so I can explain it.
+
+A few examples:
+
+- **Planning.** I asked it to *"read this summarize and come up with a plan"*. It pointed out rules hidden in the data, for example that a customer's currency and country can differ, and that some products have no price in a currency.
+- **Missing information.** No seed data came with the task. It drafted an email to ask for it, then we wrote our own seed data covering edge cases.
+- **Asking instead of guessing.** I asked *"cant you strip test and logic files"*. It asked what I meant before changing anything, then moved the tests into their own folders.
+- **Catching bugs.** The tests caught a database query that counted order items wrong, and a timing bug where the order page said an email was sent but didn't show it. Both were fixed.
+- **Changing course with a reason.** It first planned to use a queue library, then explained why a plain Postgres table was safer here.
