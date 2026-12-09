@@ -127,8 +127,8 @@ I built this with **Claude Code** as a pair programmer, in six small phases. I a
 
 A few examples:
 
-- **Planning.** I asked it to *"read this summarize and come up with a plan"*. It pointed out rules hidden in the data, for example that a customer's currency and country can differ, and that some products have no price in a currency.
+- **Planning.** I asked it to plan the whole process. It pointed out rules hidden in the data, for example that a customer's currency and country can differ, and that some products have no price in a currency.
 - **Missing information.** No seed data came with the task. It drafted an email to ask for it, then we wrote our own seed data covering edge cases.
-- **Asking instead of guessing.** I asked *"cant you strip test and logic files"*. It asked what I meant before changing anything, then moved the tests into their own folders.
+- **Asking instead of guessing.** I asked it to clean the folder structure and come up with a cleaner overall design. It asked what I meant before changing anything, then moved the tests into their own folders.
 - **Catching bugs.** The tests caught a database query that counted order items wrong, and a timing bug where the order page said an email was sent but didn't show it. Both were fixed.
 - **Changing course with a reason.** It first planned to use a queue library, then explained why a plain Postgres table was safer here.
